@@ -58,7 +58,7 @@ public struct CopilotResolver: ContextResolver {
         }
 
         list.diagnostics.append(.init(.info,
-            "Copilot Memory and organization instructions are stored on GitHub, not in files, so they are not shown here. VS Code’s Local agent also reads ~/.claude/CLAUDE.md, CLAUDE.local.md and .claude/rules when chat.useClaudeMdFile is on.",
+            "Copilot Memory and organization instructions are stored on GitHub, not in files, so they are not shown here. Copilot CLI also reads .claude/rules, which isn’t listed because its docs don’t say from which folders. VS Code’s Local agent, deprecated since VS Code 1.146, also reads ~/.claude/CLAUDE.md, CLAUDE.local.md and .claude/rules when chat.useClaudeMdFile is on.",
             topic: .onDemand))
         return list.finish(workingDirectory: cwd, projectRoot: projectRoot)
     }
@@ -67,7 +67,10 @@ public struct CopilotResolver: ContextResolver {
         let yaml = Frontmatter.split(FileSupport.read(url) ?? "").yaml ?? ""
         let applyTo = Frontmatter.commaList(Frontmatter.scalar("applyTo", in: yaml) ?? "")
         let timing: LoadTiming
-        if applyTo.contains("**") || applyTo.contains("**/*") {
+        // docs.github.com: a file that excludes the cloud agent is ignored by the CLI too.
+        if Frontmatter.commaList(Frontmatter.scalar("excludeAgent", in: yaml) ?? "").contains(where: { $0.trimmingCharacters(in: .whitespaces) == "cloud-agent" }) {
+            timing = .skipped("excludeAgent names cloud-agent, which Copilot CLI honours too")
+        } else if applyTo.contains("**") || applyTo.contains("**/*") {
             timing = .launch
         } else if !applyTo.isEmpty {
             timing = .onDemand("when working on files matching \(applyTo.joined(separator: ", "))")

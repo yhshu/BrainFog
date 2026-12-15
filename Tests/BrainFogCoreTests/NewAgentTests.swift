@@ -462,7 +462,7 @@ import Testing
     }
 
     @Test func detectsFormatsByLocation() {
-        #expect(RuleFormat.detect(URL(fileURLWithPath: "/p/.cursor/rules/a.mdc"))?.name == "Cursor rule")
+        #expect(RuleFormat.detect(URL(fileURLWithPath: "/p/.cursor/rules/a.mdc"))?.name == "Grok Build rule")
         #expect(RuleFormat.detect(URL(fileURLWithPath: "/p/.github/instructions/a.instructions.md"))?.name == "Copilot instructions")
         #expect(RuleFormat.detect(URL(fileURLWithPath: "/p/AGENTS.md")) == nil)
     }

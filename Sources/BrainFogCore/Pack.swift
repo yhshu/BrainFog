@@ -145,7 +145,7 @@ public struct AgentPack: Codable, Sendable, Equatable {
         var edits: [FileEdit] = []
         var notes: [String] = []
         let memory = project.map {
-            env.home.appendingPathComponent(".claude/projects")
+            env.claudeHome.appendingPathComponent("projects")
                 .appendingPathComponent(ClaudeCodeResolver.projectKey(for: FileSupport.gitRoot(of: $0) ?? $0))
                 .appendingPathComponent("memory")
         }

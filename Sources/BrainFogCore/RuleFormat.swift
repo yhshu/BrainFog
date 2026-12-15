@@ -47,7 +47,7 @@ public struct RuleFormat: Sendable, Hashable {
               help: "Globs such as src/api/**/*.ts. Empty: loaded in every session"),
     ])
 
-    static let cursor = RuleFormat(name: "Cursor rule", fields: [
+    static let cursor = RuleFormat(name: "Grok Build rule", fields: [
         .init(key: "alwaysApply", label: "Every chat", kind: .bool, help: "Applied to every chat"),
         .init(key: "globs", label: "Files", kind: .commaText,
               help: "Applied when matching files are in context, e.g. *.ts, src/**"),

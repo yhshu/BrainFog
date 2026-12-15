@@ -93,7 +93,7 @@ public struct GeminiResolver: ContextResolver {
         addAntigravityRules(in: config.appendingPathComponent("rules"), scope: .user, legacy: false, into: &list)
 
         // The workspace and each folder above it up to the repository root.
-        let root = FileSupport.gitRoot(of: cwd) ?? cwd
+        let root = Self.antigravityRoot(of: cwd) ?? cwd
         for dir in FileSupport.ancestors(of: cwd) where FileSupport.isWithin(dir, root) {
             let above = dir.path == cwd.path ? nil : "parent directory"
             list.add(dir.appendingPathComponent("AGENTS.md"), scope: .project,
@@ -114,6 +114,15 @@ public struct GeminiResolver: ContextResolver {
                          timing: .onDemand("when invoked as /\(url.deletingPathExtension().lastPathComponent) in Antigravity"),
                          note: "workflow")
             }
+        }
+    }
+
+    /// Antigravity's repository root: the nearest folder holding `.git`, or
+    /// `.jj` for a Jujutsu repository without one (CLI v1.5.30).
+    /// https://antigravity.google/docs/customization-discovery
+    static func antigravityRoot(of cwd: URL) -> URL? {
+        FileSupport.ancestors(of: cwd).reversed().first { dir in
+            [".git", ".jj"].contains { FileSupport.exists(dir.appendingPathComponent($0)) }
         }
     }
 

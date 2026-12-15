@@ -1,6 +1,6 @@
 # BrainFog
 
-A native macOS app for seeing and managing the layered memory and context of coding agents: Claude Code, Codex, Cursor, GitHub Copilot, Gemini, OpenCode, Cline, and Devin.
+A native macOS app for seeing and managing the layered memory and context of coding agents: Claude Code, Codex, Grok Build (formerly Cursor), GitHub Copilot, Gemini, OpenCode, Cline, and Devin.
 
 Its core is the **Context Lens**: pick any project folder, and BrainFog applies each agent's loading rules to show which files it reads at launch, in what order, how many tokens each takes, and which files are shadowed, cut off, or loaded on demand. 
 It also lists each agent's MCP servers and can copy one to another agent. 

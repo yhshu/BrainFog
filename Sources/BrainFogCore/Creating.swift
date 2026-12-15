@@ -19,7 +19,7 @@ public struct NewFileOption: Identifiable, Sendable, Hashable {
                                environment env: ResolverEnvironment = .init()) -> [NewFileOption] {
         switch agent {
         case .claudeCode:
-            let claudeHome = env.home.appendingPathComponent(".claude")
+            let claudeHome = env.claudeHome
             guard let project else {
                 return [
                     .init(title: "CLAUDE.md", detail: "Instructions for every project",

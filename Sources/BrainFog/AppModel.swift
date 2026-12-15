@@ -304,7 +304,7 @@ final class AppModel {
     /// project shares, not to any one folder. `project`, when given, owns
     /// everything inside it.
     nonisolated static func globalFiles(_ entries: [ContextEntry], project: URL? = nil) -> Set<String> {
-        let claudeHome = ResolverEnvironment.defaultHome.appendingPathComponent(".claude").path + "/"
+        let claudeHome = ResolverEnvironment().claudeHome.path + "/"
         let inside = project.map { $0.standardizedFileURL.path + "/" }
         // Imports come right after the file that pulls them in, so one
         // pass keeps every import of a kept file, wherever it lives.

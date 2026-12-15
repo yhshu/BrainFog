@@ -156,7 +156,13 @@ public enum MCPResolver {
         if agent == .copilot {
             var winner: [String: URL] = [:]
             for i in found.indices where found[i].format == .json(key: "mcpServers") {
-                if let file = winner[found[i].name] {
+                // Told by the file, since a bare file's note is replaced above.
+                let folder = found[i].file.deletingLastPathComponent()
+                if found[i].file.lastPathComponent == "mcp.json", folder.lastPathComponent == ".github",
+                   FileSupport.isFile(folder.deletingLastPathComponent().appendingPathComponent(".mcp.json")) {
+                    found[i].note = copilotShadowedNote
+                    found[i].editable = false
+                } else if let file = winner[found[i].name] {
                     found[i].note = "replaced in Copilot CLI by the server of the same name in \(file.lastPathComponent)"
                 } else {
                     winner[found[i].name] = found[i].file
@@ -165,6 +171,8 @@ public enum MCPResolver {
         }
         return found
     }
+
+    static let copilotShadowedNote = "not used: Copilot CLI ignores .github/mcp.json in a folder that has a .mcp.json"
 
     /// One config file and the reader for its format.
     struct Location: Sendable {
@@ -248,14 +256,23 @@ public enum MCPResolver {
         case .claudeCode where location.file.lastPathComponent == ".mcp.json":
             // Claude Code asks about a project server in neither list, unless
             // enableAllProjectMcpServers approves them all.
+            // Approvals in the user's and managed settings count as well
+            // (https://code.claude.com/docs/en/mcp, project server approvals).
             let dir = location.file.deletingLastPathComponent().appendingPathComponent(".claude")
+            let dropIns = env.claudeManagedDirectory.appendingPathComponent("managed-settings.d")
+            let files = [env.claudeHome.appendingPathComponent("settings.json"),
+                         dir.appendingPathComponent("settings.json"), dir.appendingPathComponent("settings.local.json"),
+                         env.claudeManagedDirectory.appendingPathComponent("managed-settings.json")]
+                + ((try? FileManager.default.contentsOfDirectory(atPath: dropIns.path)) ?? [])
+                    .filter { !$0.hasPrefix(".") && $0.hasSuffix(".json") }.sorted().map { dropIns.appendingPathComponent($0) }
             var off = Set<String>()
             var approved: Set<String>? = []
-            for name in ["settings.json", "settings.local.json"] {
-                guard let t = FileSupport.read(dir.appendingPathComponent(name)) else { continue }
+            for file in files {
+                guard let t = FileSupport.read(file) else { continue }
                 if let list = JSONC.value(of: "disabledMcpjsonServers", at: [], in: t) as? [String] { off.formUnion(list) }
+                // A disabled entry in any of the files rejects the server,
+                // whatever another file enables.
                 if let list = JSONC.value(of: "enabledMcpjsonServers", at: [], in: t) as? [String] {
-                    off.subtract(list)
                     approved?.formUnion(list)
                 }
                 if JSONC.value(of: "enableAllProjectMcpServers", at: [], in: t) as? Bool == true { approved = nil }
@@ -301,7 +318,7 @@ public enum MCPResolver {
         }
         switch agent {
         case .claudeCode:
-            add(home.appendingPathComponent(".claude.json"), .user,
+            add(env.claudeJSON, .user,
                 .claudeUser(project: project.map { (FileSupport.gitRoot(of: $0) ?? $0).path }),
                 note: "change with `claude mcp`", writable: false)
             if let project { add(project.appendingPathComponent(".mcp.json"), .project, .json(key: "mcpServers")) }
@@ -364,11 +381,15 @@ public enum MCPResolver {
                 let root = FileSupport.gitRoot(of: project) ?? project
                 for dir in FileSupport.ancestors(of: project).reversed() where FileSupport.isWithin(dir, root) {
                     let above = dir.path == project.path ? nil : "parent folder"
+                    // Copilot CLI 1.0.108: a folder's .github/mcp.json is ignored
+                    // when the folder has a .mcp.json, so new servers go there.
+                    let shadowed = FileSupport.isFile(dir.appendingPathComponent(".mcp.json"))
                     add(dir.appendingPathComponent(".mcp.json"), .project, .json(key: "mcpServers"),
                         note: [above, "Copilot CLI; shared with Claude Code"].compactMap { $0 }.joined(separator: " · "),
-                        writable: false, bare: true)
+                        writable: shadowed && above == nil, bare: true)
                     add(dir.appendingPathComponent(".github/mcp.json"), .project, .json(key: "mcpServers"),
-                        note: above.map { $0 + " · Copilot CLI" } ?? "Copilot CLI", writable: above == nil, bare: true)
+                        note: shadowed ? Self.copilotShadowedNote : above.map { $0 + " · Copilot CLI" } ?? "Copilot CLI",
+                        writable: above == nil && !shadowed, bare: true)
                 }
             }
             add(copilotHome.appendingPathComponent("mcp-config.json"), .user, .json(key: "mcpServers"),
@@ -513,7 +534,7 @@ public enum MCPEdit {
             case .notFound(let name, let file): "\(file.lastPathComponent) no longer has a server named “\(name)”."
             case .noSwitch(let server):
                 switch server.agent {
-                case .cursor: "Cursor keeps servers on or off in its own settings (Cursor Settings → MCP), not in mcp.json."
+                case .cursor: "Grok Build keeps servers on or off in its own settings, not in mcp.json."
                 case .copilot: "VS Code and Copilot CLI keep servers on or off in their own state, not in the config file."
                 case .claudeCode: "Claude Code’s global servers are switched with `claude mcp` or /mcp, not in a file BrainFog writes."
                 default: "\(server.agent.displayName) has no on/off setting for this server that BrainFog can change."

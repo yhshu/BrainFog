@@ -1,8 +1,10 @@
 import Foundation
 
-/// Models Cursor's project rules and AGENTS.md. Cursor itself is closed
-/// source; this follows its docs. User and team rules live in Cursor's
-/// settings and dashboard, not in files, so they cannot be listed.
+/// Models the project rules and AGENTS.md of the Grok Build desktop app
+/// (Cursor until 2026-11-30) and its legacy `cursor-agent` CLI. Closed
+/// source; this follows docs.grok.com/build/agents-window. User and team
+/// rules live in its settings and dashboard, not in files, so they cannot
+/// be listed. The unified `grok` CLI reads a different set and is not modelled.
 /// See docs/DESIGN.md §3.
 public struct CursorResolver: ContextResolver {
     public let agent = AgentID.cursor
@@ -16,7 +18,11 @@ public struct CursorResolver: ContextResolver {
         var list = EntryList(agent: agent)
 
         list.diagnostics.append(.init(.info,
-            "User Rules (Cursor Settings → Rules) and Team Rules are stored by Cursor, not in files, so they are not shown here."))
+            "User Rules (Customize → Rules) and Team Rules are stored by Grok Build, not in files, so they are not shown here."))
+        // https://docs.grok.com/build/features/project-rules
+        list.diagnostics.append(.init(.info,
+            "This shows the Grok Build desktop app (formerly Cursor) and the legacy cursor-agent CLI. The unified grok CLI reads other files: ~/.grok, .grok/rules/*.md, and AGENTS.md and CLAUDE.md in every folder from the repository root to the working folder; it ignores .mdc rules.",
+            topic: .onDemand))
 
         // 1. Project rules at the workspace root.
         addRules(in: cwd.appendingPathComponent(".cursor/rules"), nested: nil, into: &list)
@@ -24,13 +30,13 @@ public struct CursorResolver: ContextResolver {
         // 2. AGENTS.md at the root; CLAUDE.md only through the CLI.
         list.add(cwd.appendingPathComponent("AGENTS.md"), scope: .project)
         list.add(cwd.appendingPathComponent("CLAUDE.md"), scope: .project,
-                 note: "read by the Cursor CLI (cursor-agent); the editor does not document it")
+                 note: "read by the legacy CLI (cursor-agent); the desktop app does not document it")
 
         // 3. Legacy single-file rules.
         let legacy = cwd.appendingPathComponent(".cursorrules")
         if list.add(legacy, scope: .project, note: "legacy format, still read") != nil {
             list.diagnostics.append(.init(.info,
-                ".cursorrules is deprecated; Cursor recommends moving it to .cursor/rules.", url: legacy))
+                ".cursorrules is deprecated; move it to .cursor/rules.", url: legacy))
         }
 
         return list.finish(workingDirectory: cwd, projectRoot: projectRoot)
@@ -47,7 +53,7 @@ public struct CursorResolver: ContextResolver {
         switch url.pathExtension {
         case "mdc": break
         case "md":
-            list.add(url, scope: .rule, timing: .skipped("Cursor only reads .mdc rule files"))
+            list.add(url, scope: .rule, timing: .skipped("Grok Build only reads .mdc rule files"))
             return
         default: return
         }

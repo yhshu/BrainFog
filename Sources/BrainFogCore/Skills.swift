@@ -9,9 +9,10 @@ public struct Skill: Identifiable, Sendable, Hashable {
     /// The SKILL.md file.
     public var url: URL
     public var scope: Scope
-    /// `.launch` when the name and description are listed at session start.
+    /// `.launch` when the skill is listed at session start.
     public var timing: LoadTiming
-    /// Tokens the name and description add to the starting context.
+    /// Tokens the listing adds to the starting context: the name and
+    /// description, or the name alone where the agent leaves descriptions out.
     public var tokens: Int
     public var note: String?
 
@@ -28,7 +29,7 @@ public struct Skill: Identifiable, Sendable, Hashable {
 /// Claude Code https://code.claude.com/docs/en/skills,
 /// Codex https://learn.chatgpt.com/docs/build-skills,
 /// OpenCode https://opencode.ai/docs/skills/,
-/// Cursor https://cursor.com/docs/context/skills,
+/// Grok Build (formerly Cursor) https://docs.grok.com/build/agents-window/skills,
 /// Gemini CLI https://geminicli.com/docs/cli/skills/,
 /// Antigravity https://antigravity.google/docs/skills,
 /// Copilot https://code.visualstudio.com/docs/copilot/customization/agent-skills.
@@ -43,7 +44,9 @@ public enum SkillResolver {
         let codexConfig = agent == .codex ? workingDirectory.map { CodexConfig(codexHome: codexHome, cwd: $0) } : nil
         if let cwd = workingDirectory?.standardizedFileURL {
             // Codex finds the root by its project_root_markers.
-            let root = codexConfig.map { $0.hasRoot(above: cwd) ? $0.root(of: cwd) : cwd } ?? FileSupport.gitRoot(of: cwd)
+            // Antigravity also counts a Jujutsu repository's .jj as the root.
+            let root = codexConfig.map { $0.hasRoot(above: cwd) ? $0.root(of: cwd) : cwd }
+                ?? (agent == .geminiCLI ? GeminiResolver.antigravityRoot(of: cwd) : FileSupport.gitRoot(of: cwd))
             projectDirs = root.map { r in FileSupport.ancestors(of: cwd).filter { FileSupport.isWithin($0, r) } } ?? [cwd]
             projectDirs.removeAll { $0.path == env.home.path }
         }
@@ -62,26 +65,54 @@ public enum SkillResolver {
         case .claudeCode:
             // Enterprise > personal > project when names collide.
             scan(env.claudeManagedDirectory.appendingPathComponent(".claude/skills"), .managed)
-            scan(env.home.appendingPathComponent(".claude/skills"), .user)
-            scan(env.home.appendingPathComponent(".claude/skills/synced"), .user, note: "synced from claude.ai")
+            scan(env.claudeHome.appendingPathComponent("skills"), .user)
+            // Skills downloaded from claude.ai sit in a folder per account
+            // (as found on disk; the docs name only skills/synced). They run
+            // as /anthropic-skills:<name>, so they never lose a name clash.
+            let synced = env.claudeHome.appendingPathComponent("skills/synced")
+            let syncedNote = "synced from claude.ai"
+            for account in ((try? FileManager.default.contentsOfDirectory(atPath: synced.path)) ?? []).sorted()
+            where !account.hasPrefix(".") {
+                scan(synced.appendingPathComponent(account), .user, note: syncedNote)
+            }
             for dir in projectDirs { scan(dir.appendingPathComponent(".claude/skills"), .project) }
             var seen = Set<String>()
             for i in found.indices {
+                // Claude Code 2.1.340: a project skill whose frontmatter is
+                // over 64 KB doesn't load.
+                if found[i].scope == .project,
+                   (Frontmatter.split(FileSupport.read(found[i].url) ?? "").yaml ?? "").utf8.count > 64 * 1024 {
+                    found[i].timing = .skipped("frontmatter over 64 KB, so Claude Code doesn’t load it")
+                    continue
+                }
+                if found[i].note == syncedNote { continue }
                 if seen.contains(found[i].name) {
                     found[i].timing = .skipped("a higher-priority skill has the same name")
                 }
                 seen.insert(found[i].name)
             }
         case .codex:
-            for dir in projectDirs.reversed() { scan(dir.appendingPathComponent(".agents/skills"), .project) }
+            let config = codexConfig ?? CodexConfig(file: codexHome.appendingPathComponent("config.toml"))
+            for dir in projectDirs.reversed() {
+                scan(dir.appendingPathComponent(".agents/skills"), .project)
+                // Every project .codex folder is a skill root too, trusted or
+                // not: roots_from_layer_stack in codex-rs ext/skills
+                // host_roots.rs walks all layers, disabled ones included.
+                if dir.appendingPathComponent(".codex").path != codexHome.standardizedFileURL.path {
+                    scan(dir.appendingPathComponent(".codex/skills"), .project)
+                }
+            }
             scan(env.home.appendingPathComponent(".agents/skills"), .user)
             scan(codexHome.appendingPathComponent("skills"), .user, note: "older location, still read")
             scan(URL(fileURLWithPath: "/etc/codex/skills"), .managed)
             scan(codexHome.appendingPathComponent("skills/.system"), .bundled, note: "ships with Codex")
             // Same-named skills are both offered; [[skills.config]] turns one off.
-            let config = codexConfig ?? CodexConfig(file: codexHome.appendingPathComponent("config.toml"))
-            for i in found.indices where config.skillDisabled(name: found[i].name, file: found[i].url) {
-                found[i].timing = .skipped("turned off by [[skills.config]] in config.toml")
+            for i in found.indices {
+                if config.skillDisabled(name: found[i].name, file: found[i].url) {
+                    found[i].timing = .skipped("turned off by [[skills.config]] in config.toml")
+                }
+                // Codex 0.176.0 lists names only unless the feature is turned off.
+                if config.omitSkillDescriptions { found[i].tokens = TokenEstimator.estimate(found[i].name) }
             }
         case .openCode:
             let claudeSkills = !env.flag("OPENCODE_DISABLE_CLAUDE_CODE") && !env.flag("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS")
@@ -114,7 +145,7 @@ public enum SkillResolver {
             scan(env.home.appendingPathComponent(".cursor/skills"), .user, recursive: true)
             scan(env.home.appendingPathComponent(".claude/skills"), .user, note: "shared with Claude Code", recursive: true)
             scan(env.home.appendingPathComponent(".codex/skills"), .user, note: "shared with Codex", recursive: true)
-            scan(env.home.appendingPathComponent(".cursor/skills-cursor"), .bundled, note: "ships with Cursor")
+            scan(env.home.appendingPathComponent(".cursor/skills-cursor"), .bundled, note: "ships with Grok Build")
         case .geminiCLI:
             // Highest precedence first: workspace (cwd only), user, extensions;
             // within a layer .agents beats .gemini.
@@ -123,7 +154,8 @@ public enum SkillResolver {
                 scan(cwd.appendingPathComponent(".agents/skills"), .project, note: "shared with Codex and Antigravity")
                 scan(cwd.appendingPathComponent(".gemini/skills"), .project, note: "Gemini CLI; Antigravity CLI asks to move it to .agents/skills")
             }
-            scan(env.home.appendingPathComponent(".agents/skills"), .user, note: "Gemini CLI; shared with Codex")
+            // Antigravity reads it too (CLI v1.5.16), letting ~/.gemini win a name there.
+            scan(env.home.appendingPathComponent(".agents/skills"), .user, note: "Gemini CLI and Antigravity; shared with Codex")
             scan(gHome.appendingPathComponent("skills"), .user, note: "Gemini CLI and Antigravity CLI")
             for ext in ((try? FileManager.default.contentsOfDirectory(atPath: gHome.appendingPathComponent("extensions").path)) ?? []).sorted() {
                 scan(gHome.appendingPathComponent("extensions/\(ext)/skills"), .extra, note: "from the \(ext) extension")
@@ -148,19 +180,27 @@ public enum SkillResolver {
             scan(env.home.appendingPathComponent(".agents/skills"), .user, note: "shared with Codex")
             scan(env.home.appendingPathComponent(".claude/skills"), .user, note: "VS Code only; Copilot CLI doesn’t read it")
         case .devin:
-            // read_config_from.claude also brings in Claude Code's skills.
-            let claude = DevinSources(home: env.home, root: projectDirs.first ?? env.home).claude
+            // read_config_from brings in other tools' skills, each behind its
+            // own switch; those folders are searched for **/SKILL.md.
+            // https://docs.devin.ai/cli/reference/configuration/read-config-from
+            let from = DevinSources(home: env.home, root: projectDirs.first ?? env.home)
             for dir in projectDirs.reversed() {
                 scan(dir.appendingPathComponent(".devin/skills"), .project)
                 scan(dir.appendingPathComponent(".agents/skills"), .project, note: "shared with Codex")
                 scan(dir.appendingPathComponent(".windsurf/skills"), .project, note: "Windsurf location, still read")
-                if claude { scan(dir.appendingPathComponent(".claude/skills"), .project, note: "imported from Claude Code") }
-                scan(dir.appendingPathComponent(".github/skills"), .project, note: "imported from Copilot")
+                if from.windsurf { scan(dir.appendingPathComponent(".codeium/skills"), .project, note: "Windsurf location, still read") }
+                if from.claude { scan(dir.appendingPathComponent(".claude/skills"), .project, note: "imported from Claude Code", recursive: true) }
+                if from.copilot { scan(dir.appendingPathComponent(".github/skills"), .project, note: "imported from Copilot", recursive: true) }
+                if from.codex { scan(dir.appendingPathComponent(".codex/skills"), .project, note: "imported from Codex", recursive: true) }
+                if from.kiro { scan(dir.appendingPathComponent(".kiro/skills"), .project, note: "imported from Kiro", recursive: true) }
             }
             scan(env.home.appendingPathComponent(".config/devin/skills"), .user)
             scan(env.home.appendingPathComponent(".agents/skills"), .user, note: "shared with Codex")
             scan(env.home.appendingPathComponent(".codeium/windsurf/skills"), .user, note: "Windsurf location, still read")
-            scan(copilotHome.appendingPathComponent("skills"), .user, note: "imported from Copilot")
+            if from.copilot { scan(copilotHome.appendingPathComponent("skills"), .user, note: "imported from Copilot", recursive: true) }
+            // Always ~/.codex: Devin doesn't follow CODEX_HOME.
+            if from.codex { scan(env.home.appendingPathComponent(".codex/skills"), .user, note: "imported from Codex", recursive: true) }
+            if from.kiro { scan(env.home.appendingPathComponent(".kiro/skills"), .user, note: "imported from Kiro", recursive: true) }
         case .cline:
             // Cline reads these in reverse and the last one read wins a name
             // clash, so they are listed winner first. Only the workspace root
@@ -194,7 +234,7 @@ public enum SkillResolver {
                                       environment env: ResolverEnvironment = .init()) -> URL {
         let base: URL
         switch agent {
-        case .claudeCode: base = (project ?? env.home).appendingPathComponent(".claude/skills")
+        case .claudeCode: base = project?.appendingPathComponent(".claude/skills") ?? env.claudeHome.appendingPathComponent("skills")
         case .codex: base = (project ?? env.home).appendingPathComponent(".agents/skills")
         case .cursor: base = (project ?? env.home).appendingPathComponent(".cursor/skills")
         // .agents/skills is the one project folder Gemini CLI and Antigravity both read.

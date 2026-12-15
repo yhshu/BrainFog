@@ -27,7 +27,9 @@ public struct DevinResolver: ContextResolver {
                  timing: sources.claude ? .launch : .skipped("reading Claude config is off (read_config_from)"),
                  note: "imported from Claude Code")
         list.add(env.home.appendingPathComponent(".devin/global_rules.md"), scope: .user)
-        for url in FileSupport.walk(env.home.appendingPathComponent(".devin/rules"), maxDepth: 1) where url.pathExtension == "md" {
+        // Rule folders are searched recursively (CLI v3000.11.1), within
+        // FileSupport.walk's usual depth and count bounds.
+        for url in FileSupport.walk(env.home.appendingPathComponent(".devin/rules")) where url.pathExtension == "md" {
             addRule(url, scope: .user, nested: nil, list: &list)
         }
 
@@ -74,7 +76,7 @@ public struct DevinResolver: ContextResolver {
                      note: "Windsurf location, still read")
         }
         for (folder, on) in [(".devin/rules", true), (".windsurf/rules", sources.windsurf)] where on {
-            for url in FileSupport.walk(dir.appendingPathComponent(folder), maxDepth: 1, skipHidden: false) {
+            for url in FileSupport.walk(dir.appendingPathComponent(folder), skipHidden: false) {
                 addRule(url, scope: .rule, nested: nested, list: &list)
             }
         }
@@ -130,9 +132,10 @@ public struct DevinResolver: ContextResolver {
 
 /// `read_config_from` in `~/.config/devin/config.json` or
 /// `.devin/config.json`: which other tools' files Devin reads. All on by default.
-/// (`opencode` only brings in MCP servers.)
+/// (`opencode` only brings in MCP servers; `copilot`, `codex` and `kiro` only skills.)
 struct DevinSources {
     var claude = true, cursor = true, windsurf = true, openCode = true, agentsStandard = true
+    var copilot = true, codex = true, kiro = true
 
     init(home: URL, root: URL) {
         for file in [home.appendingPathComponent(".config/devin/config.json"),
@@ -144,11 +147,15 @@ struct DevinSources {
             if let v = from["windsurf"] as? Bool { windsurf = v }
             if let v = from["opencode"] as? Bool { openCode = v }
             if let v = from["agents_standard"] as? Bool { agentsStandard = v }
+            if let v = from["copilot"] as? Bool { copilot = v }
+            if let v = from["codex"] as? Bool { codex = v }
+            if let v = from["kiro"] as? Bool { kiro = v }
         }
     }
 
     var disabled: [String] {
-        [("Claude", claude), ("Cursor", cursor), ("Windsurf", windsurf), ("OpenCode", openCode), ("AGENTS.md", agentsStandard)]
+        [("Claude", claude), ("Cursor", cursor), ("Windsurf", windsurf), ("OpenCode", openCode), ("AGENTS.md", agentsStandard),
+         ("Copilot", copilot), ("Codex", codex), ("Kiro", kiro)]
             .filter { !$0.1 }.map(\.0)
     }
 

@@ -148,7 +148,7 @@ struct SharingCard: View {
                     }
                 }
             } else {
-                Text("No AGENTS.md here. Codex, OpenCode, Cursor, Copilot, Devin, and Cline all read it, so one file can serve every agent.")
+                Text("No AGENTS.md here. Codex, OpenCode, Grok Build, Copilot, Devin, and Cline all read it, so one file can serve every agent.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

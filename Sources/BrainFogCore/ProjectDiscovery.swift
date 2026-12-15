@@ -25,7 +25,7 @@ public enum ProjectDiscovery {
         }
 
         // Claude Code: keys of `projects` in ~/.claude.json.
-        if let text = FileSupport.read(env.home.appendingPathComponent(".claude.json")),
+        if let text = FileSupport.read(env.claudeJSON),
            let json = JSONC.object(from: text), let projects = json["projects"] as? [String: Any] {
             for path in projects.keys { add(path, .claudeCode) }
         }

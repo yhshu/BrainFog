@@ -21,12 +21,16 @@ public final class CodexMemoryStore {
 
     private var db: OpaquePointer?
 
-    /// Opens the newest `memories_<n>.sqlite` under `codexHome`, if any.
-    public init?(codexHome: URL) {
+    /// Opens the newest `memories_<n>.sqlite` under `codexHome`, if any; with
+    /// `v2`, the newest `memories_v2_<n>.sqlite`, which has the same tables.
+    public init?(codexHome: URL, v2: Bool = false) {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: codexHome.path)) ?? []
-        let newest = files
-            .filter { $0.hasPrefix("memories_") && $0.hasSuffix(".sqlite") }
-            .max { Self.version($0) < Self.version($1) }
+        let prefix = v2 ? "memories_v2_" : "memories_"
+        func version(_ name: String) -> Int? {
+            guard name.hasPrefix(prefix), name.hasSuffix(".sqlite") else { return nil }
+            return Int(name.dropFirst(prefix.count).dropLast(".sqlite".count))
+        }
+        let newest = files.filter { version($0) != nil }.max { version($0)! < version($1)! }
         guard let newest else { return nil }
         // By plain path, not a `file:` URI, so `#` or `?` in a folder name is literal.
         let path = codexHome.appendingPathComponent(newest).path
@@ -39,10 +43,6 @@ public final class CodexMemoryStore {
     }
 
     deinit { sqlite3_close(db) }
-
-    private static func version(_ name: String) -> Int {
-        Int(name.dropFirst("memories_".count).dropLast(".sqlite".count)) ?? 0
-    }
 
     public func stats() -> Stats? {
         guard let rows = query("SELECT COUNT(*), COALESCE(SUM(selected_for_phase2), 0) FROM stage1_outputs",

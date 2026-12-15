@@ -20,7 +20,8 @@ public enum AgentID: String, CaseIterable, Codable, Sendable, Identifiable {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .openCode: "OpenCode"
-        case .cursor: "Cursor"
+        // Cursor was renamed Grok Build on 2026-11-30; its files stay under .cursor.
+        case .cursor: "Grok Build"
         // Gemini CLI, Antigravity and Antigravity CLI share ~/.gemini.
         case .geminiCLI: "Gemini"
         case .copilot: "GitHub Copilot"
@@ -40,7 +41,7 @@ extension AgentID {
             env.home.appendingPathComponent("Library/Application Support/\($0)/User/globalStorage").path + "/"
         }
         let paths: [String] = switch self {
-        case .claudeCode: [env.home.appendingPathComponent(".claude").path]
+        case .claudeCode: [env.claudeHome.path]
         case .codex: [env.codexHome.path]
         case .cursor: [env.home.appendingPathComponent(".cursor").path]
         case .copilot: [env.copilotHome.path] + editors.prefix(2).map { $0 + "github.copilot-chat" }
@@ -216,6 +217,18 @@ public struct ResolverEnvironment: Sendable {
             ?? home.appendingPathComponent(path)
     }
 
+    /// Claude Code's configuration folder: `CLAUDE_CONFIG_DIR` when set, else
+    /// `~/.claude`. Since Claude Code 2.1.347 the user CLAUDE.md and rules
+    /// load from here alone; settings, auto memory and skills live here too.
+    public var claudeHome: URL {
+        variables["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: FileSupport.expandTilde($0, home: home)) }
+            ?? home.appendingPathComponent(".claude")
+    }
+    /// `.claude.json`, which moves into the configuration folder with it.
+    var claudeJSON: URL {
+        (variables["CLAUDE_CONFIG_DIR"] ?? "").isEmpty ? home.appendingPathComponent(".claude.json")
+            : claudeHome.appendingPathComponent(".claude.json")
+    }
     var codexHome: URL { directory("CODEX_HOME", default: ".codex") }
     var copilotHome: URL { directory("COPILOT_HOME", default: ".copilot") }
 }

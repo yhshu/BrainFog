@@ -38,7 +38,7 @@ public struct CopyPlan: Sendable, Equatable {
         case .claudeCode:
             // Rule files load at launch unless they declare `paths`, so a
             // copy never has to edit the user's CLAUDE.md.
-            let rules = (project ?? env.home).appendingPathComponent(".claude/rules")
+            let rules = project?.appendingPathComponent(".claude/rules") ?? env.claudeHome.appendingPathComponent("rules")
             var name = source.lastPathComponent
             if source.pathExtension.lowercased() != "md" { name += ".md" }
             if let from { name = "\(from.rawValue)-\(name)" }

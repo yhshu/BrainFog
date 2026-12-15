@@ -232,7 +232,7 @@ final class Sandbox {
         #expect(timing("swift.mdc") == .onDemand("when files matching *.swift, *.m are in context"))
         #expect(timing("smart.mdc") == .onDemand("when the agent judges it relevant: Database tips"))
         #expect(timing("manual.mdc") == .onDemand("only when @-mentioned in chat"))
-        #expect(timing("plain.md") == .skipped("Cursor only reads .mdc rule files"))
+        #expect(timing("plain.md") == .skipped("Grok Build only reads .mdc rule files"))
         // Subfolders apply only once Cursor works there, so they aren't listed.
         #expect(timing("web/AGENTS.md") == nil)
         #expect(timing("web/.cursor/rules/ui.mdc") == nil)

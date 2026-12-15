@@ -124,7 +124,7 @@ public struct GlobalSyncReport: Sendable {
             detail += " The global files of \(separate.joined(separator: ", ")) have their own text, which is replaced; it stays in History."
         }
         if targets.contains(where: { $0.state == .unsupported }) {
-            detail += " Cursor keeps its global rules in its settings, so paste them there yourself."
+            detail += " Grok Build keeps its global rules in its settings, so paste them there yourself."
         }
         return ChangeSet(title: "Use \(source.lastPathComponent) for every agent?", detail: detail, edits: edits)
     }
@@ -159,7 +159,7 @@ public struct GlobalSyncReport: Sendable {
     /// Where each agent reads its global instructions from.
     static func globalFile(for agent: AgentID, env: ResolverEnvironment) -> URL? {
         return switch agent {
-        case .claudeCode: env.home.appendingPathComponent(".claude/CLAUDE.md")
+        case .claudeCode: env.claudeHome.appendingPathComponent("CLAUDE.md")
         case .codex: env.codexHome.appendingPathComponent("AGENTS.md")
         case .openCode:
             (env.variables["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) } ?? env.home.appendingPathComponent(".config"))

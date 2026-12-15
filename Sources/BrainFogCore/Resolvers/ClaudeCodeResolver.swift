@@ -23,9 +23,9 @@ public struct ClaudeCodeResolver: ContextResolver {
 
     public func resolve(workingDirectory: URL, environment env: ResolverEnvironment) -> ResolvedContext {
         let cwd = workingDirectory.standardizedFileURL
-        let claudeHome = env.home.appendingPathComponent(".claude")
+        let claudeHome = env.claudeHome
         let projectRoot = FileSupport.gitRoot(of: cwd)
-        let settings = ClaudeSettings(home: env.home, projectRoot: projectRoot ?? cwd, managed: env.claudeManagedDirectory)
+        let settings = ClaudeSettings(claudeHome: claudeHome, projectRoot: projectRoot ?? cwd, managed: env.claudeManagedDirectory)
         let mode = settings.instructionFiles
         var list = EntryList(agent: agent)
 
@@ -47,10 +47,16 @@ public struct ClaudeCodeResolver: ContextResolver {
         add(env.claudeManagedDirectory.appendingPathComponent("CLAUDE.md"), .managed)
         let userFile = claudeHome.appendingPathComponent("CLAUDE.md")
         add(userFile, .user)
+        // Claude Code 2.1.347: with CLAUDE_CONFIG_DIR set, ~/.claude is left alone.
+        let defaultHome = env.home.appendingPathComponent(".claude")
+        if claudeHome.path != defaultHome.standardizedFileURL.path {
+            list.add(defaultHome.appendingPathComponent("CLAUDE.md"), scope: .user,
+                     timing: .skipped("CLAUDE_CONFIG_DIR is set, so ~/.claude instructions are not read"))
+        }
         addRules(in: claudeHome.appendingPathComponent("rules"), base: cwd, mode: mode, into: &list)
 
         // 2. Ancestors, root first. By default CLAUDE.md files win over AGENTS.md.
-        let ancestors = FileSupport.ancestors(of: cwd)
+        let ancestors = Self.searched(above: cwd)
         let agentsNames = ["AGENTS.md", ".claude/AGENTS.md"]
         let claudeFiles = Self.claudeFiles(above: cwd, home: env.home)
         let readsAgents = mode == .claudeOrAgents && claudeFiles.isEmpty
@@ -104,12 +110,18 @@ public struct ClaudeCodeResolver: ContextResolver {
         return list.finish(workingDirectory: cwd, projectRoot: projectRoot)
     }
 
+    /// The folders checked for project instructions: cwd and those above it,
+    /// outermost first. Claude Code skips the filesystem root among the parents.
+    static func searched(above cwd: URL) -> [URL] {
+        FileSupport.ancestors(of: cwd).filter { $0.path != "/" || $0.path == cwd.path }
+    }
+
     /// CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md files from the root
     /// down to `cwd`, leaving out the user file. When there are none, Claude
     /// Code reads AGENTS.md instead.
     static func claudeFiles(above cwd: URL, home: URL) -> [URL] {
         let userFile = home.appendingPathComponent(".claude/CLAUDE.md").standardizedFileURL
-        return FileSupport.ancestors(of: cwd).flatMap { dir in
+        return searched(above: cwd).flatMap { dir in
             ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"].map { dir.appendingPathComponent($0).standardizedFileURL }
         }.filter { FileSupport.isFile($0) && $0.path != userFile.path }
     }
@@ -223,8 +235,8 @@ struct ClaudeSettings {
     var excludes: [String] = []
     var instructionFiles = InstructionFiles.claudeOrAgents
 
-    init(home: URL, projectRoot: URL, managed: URL? = nil) {
-        let user = home.appendingPathComponent(".claude/settings.json")
+    init(claudeHome: URL, projectRoot: URL, managed: URL? = nil) {
+        let user = claudeHome.appendingPathComponent("settings.json")
         // managed-settings.json, then managed-settings.d/*.json in name order.
         var managedFiles: [URL] = []
         if let managed {

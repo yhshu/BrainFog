@@ -156,6 +156,7 @@ struct AgentIcon: View {
         case .claudeCode: (bundleID, name) = ("com.anthropic.claudefordesktop", "Claude.app")
         case .codex: (bundleID, name) = ("com.openai.codex", "Codex.app")
         case .openCode: (bundleID, name) = ("ai.opencode.desktop", "OpenCode.app")
+        // Grok Build (formerly Cursor); the name is the one last seen on disk.
         case .cursor: (bundleID, name) = ("com.todesktop.230313mzl4w4u92", "Cursor.app")
         // Windsurf became Devin Desktop and kept its bundle ID.
         case .devin: (bundleID, name) = ("com.exafunction.windsurf", "Devin.app")
